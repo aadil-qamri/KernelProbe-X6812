@@ -1,0 +1,81 @@
+// app/build.gradle.kts
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.serialization") version "1.9.23"
+}
+
+android {
+    namespace = "com.x6812.kprobe"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.x6812.kprobe"
+        minSdk = 29
+        targetSdk = 30
+        versionCode = 1
+        versionName = "1.0.0-X6812"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    flavorDimensions += "role"
+    productFlavors {
+        create("admin") {
+            dimension = "role"
+            applicationIdSuffix = ".admin"
+            versionNameSuffix = "-admin"
+            buildConfigField("boolean", "IS_ADMIN", "true")
+            buildConfigField("String", "DEFAULT_CLOUD_PROVIDER", "\"S3_COMPATIBLE\"")
+            resValue("string", "app_name", "KProbe Admin (X6812)")
+        }
+        create("tester") {
+            dimension = "role"
+            applicationIdSuffix = ".tester"
+            versionNameSuffix = "-tester"
+            buildConfigField("boolean", "IS_ADMIN", "false")
+            // Pre-baked cloud config exported from Admin build for Testers
+            buildConfigField("String", "DEFAULT_CLOUD_PROVIDER", "\"S3_COMPATIBLE\"")
+            resValue("string", "app_name", "KProbe Tester (X6812)")
+        }
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.11"
+    }
+
+    packaging {
+        jniLibs {
+            // Crucial: extracts libkprobe_daemon.so to nativeLibraryDir with +x permissions for `su`
+            useLegacyPackaging = true
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2024.04.01")
+    implementation(composeBom)
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.activity:activity-compose:1.9.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
+    implementation("androidx.datastore:datastore-preferences:1.1.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+}

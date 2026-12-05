@@ -1,0 +1,13 @@
+[package]
+name = "kprobe-daemon"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "kprobe-daemon"
+path = "src/main.rs"
+
+[dependencies]
+kprobe-common = { path = "../kprobe-common" }
+serde = { workspace = true }
+serde_json = { workspace = true }

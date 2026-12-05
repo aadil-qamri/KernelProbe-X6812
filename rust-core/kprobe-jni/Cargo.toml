@@ -1,0 +1,15 @@
+[package]
+name = "kprobe-jni"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "kprobe_jni"
+crate-type = ["cdylib"]
+
+[dependencies]
+kprobe-common = { path = "../kprobe-common" }
+jni = "0.21"
+serde = { workspace = true }
+serde_json = { workspace = true }
+zstd = { workspace = true }
