@@ -1,4 +1,4 @@
-// app/src/main/kotlin/com/x6812/kprobe/flows/camera/CameraFlowRunner.kt
+﻿// app/src/main/kotlin/com/x6812/kprobe/flows/camera/CameraFlowRunner.kt
 package com.x6812.kprobe.flows.camera
 
 import android.annotation.SuppressLint
@@ -75,7 +75,7 @@ class CameraFlowRunner(
     @SuppressLint("MissingPermission")
     private suspend fun runPreviewAndLumaFlow(flowId: String, cameraId: String): FlowSignatureDto =
         executor.executeFlow(flowId, "Camera", "cameraserver") {
-            val thread = HandlerThread("CamPreview-$cameraId").apply { start() }
+            val thread = HandlerThread("CamPreview-$cameraId").apply { setUncaughtExceptionHandler { _, _ -> }; start() }
             val handler = Handler(thread.looper)
             val reader = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 4)
 
@@ -131,7 +131,7 @@ class CameraFlowRunner(
     @SuppressLint("MissingPermission")
     private suspend fun runAutofocusFlow(flowId: String, cameraId: String): FlowSignatureDto =
         executor.executeFlow(flowId, "Camera", "cameraserver") {
-            val thread = HandlerThread("CamAF-$cameraId").apply { start() }
+            val thread = HandlerThread("CamAF-$cameraId").apply { setUncaughtExceptionHandler { _, _ -> }; start() }
             val handler = Handler(thread.looper)
             val reader = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 3)
             reader.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, handler)
@@ -197,7 +197,7 @@ class CameraFlowRunner(
     @SuppressLint("MissingPermission")
     private suspend fun runPhotoCaptureFlow(flowId: String, cameraId: String): FlowSignatureDto =
         executor.executeFlow(flowId, "Camera", "cameraserver") {
-            val thread = HandlerThread("CamPhoto-$cameraId").apply { start() }
+            val thread = HandlerThread("CamPhoto-$cameraId").apply { setUncaughtExceptionHandler { _, _ -> }; start() }
             val handler = Handler(thread.looper)
             val reader = ImageReader.newInstance(1920, 1080, ImageFormat.YUV_420_888, 2)
 
@@ -245,7 +245,7 @@ class CameraFlowRunner(
     @SuppressLint("MissingPermission")
     private suspend fun runVideoRecordingFlow(flowId: String, cameraId: String): FlowSignatureDto =
         executor.executeFlow(flowId, "Camera", "cameraserver") {
-            val thread = HandlerThread("CamVideo-$cameraId").apply { start() }
+            val thread = HandlerThread("CamVideo-$cameraId").apply { setUncaughtExceptionHandler { _, _ -> }; start() }
             val handler = Handler(thread.looper)
             val tempFile = File(context.cacheDir, "kprobe_test_video.mp4").apply { delete() }
 
@@ -308,7 +308,7 @@ class CameraFlowRunner(
             GuidedProbeOutcome(true, elapsed, "ms", true)
         }
 
-    private fun findCameraId(facing: Int): String? =
+    private fun findCameraId(facing: Int): String? = runCatching {
         cameraManager.cameraIdList.firstOrNull { id ->
             cameraManager.getCameraCharacteristics(id)
                 .get(CameraCharacteristics.LENS_FACING) == facing

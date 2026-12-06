@@ -1,4 +1,4 @@
-// app/src/main/kotlin/com/x6812/kprobe/flows/HybridFlowExecutor.kt
+﻿// app/src/main/kotlin/com/x6812/kprobe/flows/HybridFlowExecutor.kt
 package com.x6812.kprobe.flows
 
 import com.x6812.kprobe.core.RootDaemonClient
@@ -88,7 +88,7 @@ class HybridFlowExecutor(private val rootDaemon: RootDaemonClient) {
             flow_id = flowId,
             subsystem = subsystem,
             api_passed = outcome.passed,
-            primary_metric = outcome.primaryMetric,
+            primary_metric = if (outcome.primaryMetric.isFinite()) outcome.primaryMetric else 0.0,
             metric_unit = outcome.unit,
             lower_is_better = outcome.lowerIsBetter,
             hal_error_count = halErrorCount,

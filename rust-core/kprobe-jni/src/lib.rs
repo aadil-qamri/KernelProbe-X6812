@@ -1,5 +1,4 @@
-// rust-core/kprobe-jni/src/lib.rs
-use jni::objects::{JByteArray, JClass, JShortArray, JString};
+﻿use jni::objects::{JByteArray, JClass, JShortArray, JString};
 use jni::sys::{jboolean, jdouble, jstring};
 use jni::JNIEnv;
 use kprobe_common::{compare_snapshots, KernelSnapshot};
@@ -12,16 +11,21 @@ pub extern "system" fn Java_com_x6812_kprobe_core_RustBridge_diffSnapshotsJson<'
     stock_json: JString<'local>,
     custom_json: JString<'local>,
 ) -> jstring {
-    let stock_str: String = env.get_string(&stock_json).expect("Invalid stock_json").into();
-    let custom_str: String = env.get_string(&custom_json).expect("Invalid custom_json").into();
+    let stock_str: String = env.get_string(&stock_json).map(|s| s.into()).unwrap_or_default();
+    let custom_str: String = env.get_string(&custom_json).map(|s| s.into()).unwrap_or_default();
 
-    let stock: KernelSnapshot = serde_json::from_str(&stock_str).expect("Parse stock failed");
-    let custom: KernelSnapshot = serde_json::from_str(&custom_str).expect("Parse custom failed");
+    let out_json = match (
+        serde_json::from_str::<KernelSnapshot>(&stock_str),
+        serde_json::from_str::<KernelSnapshot>(&custom_str),
+    ) {
+        (Ok(stock), Ok(custom)) => {
+            let report = compare_snapshots(&stock, &custom);
+            serde_json::to_string(&report).unwrap_or_else(|_| "{}".to_string())
+        }
+        _ => "{}".to_string(),
+    };
 
-    let report = compare_snapshots(&stock, &custom);
-    let out_json = serde_json::to_string(&report).unwrap_or_else(|_| "{}".to_string());
-
-    env.new_string(out_json).expect("Failed to create JNI string").into_raw()
+    env.new_string(out_json).expect("JNI string").into_raw()
 }
 
 #[no_mangle]
@@ -46,8 +50,6 @@ pub extern "system" fn Java_com_x6812_kprobe_core_RustBridge_decompressZstd<'loc
     env.byte_array_from_slice(&decompressed).unwrap()
 }
 
-/// Goertzel DFT detector: computes SNR (dB) of target_freq_hz in captured mic PCM samples.
-/// Used to prove Earpiece/Speaker physically produced the test tone on X6812.
 #[no_mangle]
 pub extern "system" fn Java_com_x6812_kprobe_core_RustBridge_detectToneSnrDb<'local>(
     env: JNIEnv<'local>,
@@ -57,11 +59,13 @@ pub extern "system" fn Java_com_x6812_kprobe_core_RustBridge_detectToneSnrDb<'lo
     target_freq_hz: jdouble,
 ) -> jdouble {
     let len = env.get_array_length(&pcm_samples).unwrap_or(0) as usize;
-    if len == 0 {
+    if len == 0 || sample_rate <= 0.0 {
         return -100.0;
     }
     let mut buf = vec![0i16; len];
-    let _ = env.get_short_array_region(&pcm_samples, 0, &mut buf);
+    if env.get_short_array_region(&pcm_samples, 0, &mut buf).is_err() {
+        return -100.0;
+    }
 
     let n = len as f64;
     let k = (0.5 + ((n * target_freq_hz) / sample_rate)).floor();
@@ -80,12 +84,12 @@ pub extern "system" fn Java_com_x6812_kprobe_core_RustBridge_detectToneSnrDb<'lo
         q1 = q0;
     }
 
-    let target_power = (q1 * q1 + q2 * q2 - q1 * q2 * coeff) / (n * n);
+    let target_power = ((q1 * q1 + q2 * q2 - q1 * q2 * coeff) / (n * n)).max(1e-15);
     let avg_noise_power = (total_energy / n).max(1e-12);
-    10.0 * (target_power / avg_noise_power).max(1e-12).log10()
+    let snr = 10.0 * (target_power / avg_noise_power).max(1e-12).log10();
+    if snr.is_finite() { snr.clamp(-100.0, 100.0) } else { -100.0 }
 }
 
-/// Verifies that a captured Camera frame is not all-black/corrupted (checks luma variance)
 #[no_mangle]
 pub extern "system" fn Java_com_x6812_kprobe_core_RustBridge_verifyFrameNonBlank<'local>(
     env: JNIEnv<'local>,
@@ -102,6 +106,9 @@ pub extern "system" fn Java_com_x6812_kprobe_core_RustBridge_verifyFrameNonBlank
     for &b in bytes.iter().step_by(step) {
         sum += b as u64;
         count += 1;
+    }
+    if count == 0 {
+        return 0;
     }
     let mean = (sum as f64) / (count as f64);
     let mut var_sum = 0.0;
