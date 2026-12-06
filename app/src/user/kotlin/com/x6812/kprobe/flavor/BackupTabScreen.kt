@@ -1,10 +1,16 @@
-// app/src/tester/kotlin/com/x6812/kprobe/flavor/BackupTabScreen.kt
-package com.x6812.kprobe.flavor
+﻿package com.x6812.kprobe.flavor
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.x6812.kprobe.data.CloudBackupConfig
 
@@ -12,10 +18,10 @@ import com.x6812.kprobe.data.CloudBackupConfig
 fun FlavorBackupScreen(
     config: CloudBackupConfig,
     statusMessage: String,
-    onConfigChange: (CloudBackupConfig) -> Unit, // Unused in Tester flavor
-    onUploadStockBaseline: () -> Unit,           // Disabled in Tester flavor
+    onConfigChange: (CloudBackupConfig) -> Unit,
+    onUploadStockBaseline: () -> Unit,
     onPullStockBaseline: () -> Unit,
-    onExportTesterConfigJson: () -> Unit         // Used as "Upload My Custom Kernel Flow" in Tester
+    onExportTesterConfigJson: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -23,37 +29,67 @@ fun FlavorBackupScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("Cloud Sync (Tester Mode)", style = MaterialTheme.typography.headlineSmall)
-        Text(
-            "This build is locked to the X6812 Maintainer's Cloud (${config.activeProvider.name}). " +
-                "Stock kernel baselines are downloaded automatically and your custom kernel test results upload directly to the maintainer.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text("X6812 Tester Cloud Sync", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    "Connected to Maintainer Firebase Cloud:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    config.firebaseDatabaseUrl,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Step 1: Reference Stock Baseline", style = MaterialTheme.typography.titleMedium)
+        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("1. Reference Stock Kernel Flow", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Pulls the official X6812 Stock Kernel Baseline recorded by the maintainer so your custom kernel run can be compared side-by-side.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Button(onClick = onPullStockBaseline, modifier = Modifier.fillMaxWidth()) {
-                    Text("Sync Official Stock Baseline from Cloud")
+                    Icon(Icons.Default.CloudDownload, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Sync Official Stock Baseline from Firebase")
                 }
 
                 HorizontalDivider()
 
-                Text("Step 2: Submit Your Custom Kernel Flow", style = MaterialTheme.typography.titleMedium)
+                Text("2. Submit Your Custom Kernel Verification", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Uploads your side-by-side flow metrics, subsystem scores, and dmesg log diff directly to the maintainer's Firebase inbox.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 FilledTonalButton(onClick = onExportTesterConfigJson, modifier = Modifier.fillMaxWidth()) {
-                    Text("Upload My Custom Kernel Test Flow to Cloud")
+                    Icon(Icons.Default.CloudUpload, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Upload Custom Kernel Report to Firebase")
                 }
             }
         }
 
         if (statusMessage.isNotBlank()) {
             Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
+                color = MaterialTheme.colorScheme.primaryContainer,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(statusMessage, modifier = Modifier.padding(12.dp))
+                Text(
+                    text = statusMessage,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(14.dp)
+                )
             }
         }
     }

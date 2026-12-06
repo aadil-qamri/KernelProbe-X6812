@@ -4,16 +4,20 @@ import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.CompareArrows
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.x6812.kprobe.core.RootDaemonClient
@@ -83,8 +87,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             var themeMode by remember { mutableStateOf(AppThemeMode.DARK) }
             var currentTab by remember { mutableIntStateOf(0) }
-            var progressText by remember { mutableStateOf("Ready on kernel: ${readUnameRelease()}") }
+            var progressText by remember { mutableStateOf("Ready to probe hardware subsystems") }
+            var activeStep by remember { mutableIntStateOf(0) } // 0=Idle, 1=C, 2=A, 3=D&T, 4=C&S, 5=P&T, 6=Done
             var isRunning by remember { mutableStateOf(false) }
+            var rootActive by remember { mutableStateOf(false) }
             var touchSample by remember { mutableStateOf<TouchTelemetrySample?>(null) }
 
             var stockSnapshotJson by remember {
@@ -100,24 +106,30 @@ class MainActivity : ComponentActivity() {
             val passiveState by passiveWatcher.state.collectAsState()
 
             LaunchedEffect(Unit) {
-                if (!BuildConfig.IS_ADMIN && stockSnapshotJson == null) {
+                rootActive = rootDaemon.ensureDaemonRunning()
+                if (stockSnapshotJson == null) {
                     backupRepo.fetchStockBaselineJson(cloudConfig).onSuccess {
                         stockSnapshotJson = it
                         runCatching { cachedStockFile.writeText(it) }
-                        cloudStatus = "Loaded Official X6812 Stock Baseline from Cloud."
+                        cloudStatus = "Synced Official X6812 Stock Baseline from project-rc100 Firebase."
                     }
                 }
             }
 
             suspend fun captureFullSuite(isStockMode: Boolean): String {
                 val allFlows = linkedMapOf<String, FlowSignatureDto>()
+                activeStep = 1
                 cameraRunner.runAllCameraFlows { progressText = it }.forEach { allFlows[it.flow_id] = it }
+                activeStep = 2
                 audioRunner.runAllAudioFlows { progressText = it }.forEach { allFlows[it.flow_id] = it }
+                activeStep = 3
                 displayRunner.runAllDisplayTouchFlows(touchSample) { progressText = it }.forEach { allFlows[it.flow_id] = it }
+                activeStep = 4
                 connRunner.runAllConnectivitySensorFlows { progressText = it }.forEach { allFlows[it.flow_id] = it }
+                activeStep = 5
                 powerRunner.runAllPowerThermalFlows { progressText = it }.forEach { allFlows[it.flow_id] = it }
 
-                progressText = "Scanning /sys & /proc hardware tree..."
+                progressText = "Scanning /sys & /proc hardware tree via Rust Root Daemon..."
                 val sysfsMap = runCatching {
                     json.decodeFromString<Map<String, String>>(rootDaemon.scanSysfsJson())
                 }.getOrDefault(emptyMap())
@@ -131,7 +143,8 @@ class MainActivity : ComponentActivity() {
                     sysfs_nodes = sysfsMap,
                     flows = allFlows
                 )
-                progressText = "Flow capture complete (${allFlows.size} flows recorded)."
+                activeStep = 6
+                progressText = "Suite complete (${allFlows.size} hardware flows captured)."
                 return json.encodeToString(snapshot)
             }
 
@@ -141,16 +154,30 @@ class MainActivity : ComponentActivity() {
                         @OptIn(ExperimentalMaterial3Api::class)
                         TopAppBar(
                             title = {
-                                Text(if (BuildConfig.IS_ADMIN) "KProbe Admin • X6812" else "KProbe Tester • X6812")
+                                Column {
+                                    Text(
+                                        if (BuildConfig.IS_ADMIN) "KernelProbe Admin" else "KernelProbe Tester",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        "selene -> X6812 • Hybrid Rust Engine",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             },
                             actions = {
-                                TextButton(onClick = {
-                                    themeMode = when (themeMode) {
-                                        AppThemeMode.DARK -> AppThemeMode.AMOLED_BLACK
-                                        AppThemeMode.AMOLED_BLACK -> AppThemeMode.LIGHT
-                                        else -> AppThemeMode.DARK
-                                    }
-                                }) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        themeMode = when (themeMode) {
+                                            AppThemeMode.DARK -> AppThemeMode.AMOLED_BLACK
+                                            AppThemeMode.AMOLED_BLACK -> AppThemeMode.LIGHT
+                                            else -> AppThemeMode.DARK
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
                                     Text(themeMode.name)
                                 }
                             }
@@ -162,7 +189,7 @@ class MainActivity : ComponentActivity() {
                                 selected = currentTab == 0,
                                 onClick = { currentTab = 0 },
                                 icon = { Icon(Icons.Default.PlayArrow, null) },
-                                label = { Text("Test Flows") }
+                                label = { Text("Command Center") }
                             )
                             NavigationBarItem(
                                 selected = currentTab == 1,
@@ -174,7 +201,7 @@ class MainActivity : ComponentActivity() {
                                 selected = currentTab == 2,
                                 onClick = { currentTab = 2 },
                                 icon = { Icon(Icons.Default.Cloud, null) },
-                                label = { Text(if (BuildConfig.IS_ADMIN) "Backup" else "Cloud") }
+                                label = { Text(if (BuildConfig.IS_ADMIN) "Firebase & Backup" else "Cloud Sync") }
                             )
                         }
                     }
@@ -188,80 +215,197 @@ class MainActivity : ComponentActivity() {
                                     .padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                Card(modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("Active Kernel: ${readUnameRelease()}", style = MaterialTheme.typography.titleMedium)
-                                        Text(progressText, color = MaterialTheme.colorScheme.primary)
+                                // 1. Hero Kernel Telemetry Banner
+                                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Icon(Icons.Default.Memory, null, tint = MaterialTheme.colorScheme.primary)
+                                                Column {
+                                                    Text("Active Kernel Release", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(readUnameRelease(), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                                }
+                                            }
+                                            Surface(
+                                                color = if (rootActive) Color(0xFF1B5E20) else Color(0xFFE65100),
+                                                shape = MaterialTheme.shapes.small
+                                            ) {
+                                                Text(
+                                                    text = if (rootActive) "ROOT DAEMON OK" else "API MODE",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color.White,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+
+                                        HorizontalDivider()
+
+                                        // 5-Subsystem Visual Pipeline Stepper (C -> A -> D&T -> C&S -> P&T)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            SubsystemStepPill("1. Cam", Icons.Default.CameraAlt, activeStep == 1, activeStep > 1)
+                                            SubsystemStepPill("2. Audio", Icons.Default.GraphicEq, activeStep == 2, activeStep > 2)
+                                            SubsystemStepPill("3. D&T", Icons.Default.TouchApp, activeStep == 3, activeStep > 3)
+                                            SubsystemStepPill("4. C&S", Icons.Default.Sensors, activeStep == 4, activeStep > 4)
+                                            SubsystemStepPill("5. P&T", Icons.Default.Bolt, activeStep == 5, activeStep > 5)
+                                        }
+
+                                        if (isRunning) {
+                                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                        }
+
                                         Text(
-                                            "Stock Baseline Loaded: ${if (stockSnapshotJson != null) "YES (Ready to Compare)" else "NO (Record or Pull Stock First)"}",
-                                            style = MaterialTheme.typography.bodySmall
+                                            text = progressText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontFamily = FontFamily.Monospace
                                         )
+
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), MaterialTheme.shapes.small)
+                                                .padding(10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("Reference Stock Baseline", style = MaterialTheme.typography.labelMedium)
+                                            Text(
+                                                text = if (stockSnapshotJson != null) "LOADED & READY" else "NOT LOADED",
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (stockSnapshotJson != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
+                                                style = MaterialTheme.typography.labelMedium
+                                            )
+                                        }
                                     }
                                 }
 
+                                // 2. Digitizer Calibration Pad
                                 TouchSamplerCard(onSampleCaptured = { touchSample = it })
 
-                                if (BuildConfig.IS_ADMIN) {
-                                    Button(
-                                        enabled = !isRunning,
-                                        onClick = {
-                                            lifecycleScope.launch {
-                                                isRunning = true
-                                                runCatching {
-                                                    val captured = captureFullSuite(isStockMode = true)
-                                                    stockSnapshotJson = captured
-                                                    cachedStockFile.writeText(captured)
-                                                    progressText = "Stock Baseline recorded & saved to device cache!"
-                                                }.onFailure { e ->
-                                                    progressText = "Stock capture error: ${e.javaClass.simpleName}: ${e.message}"
-                                                }
-                                                isRunning = false
+                                // 3. Execution Controls Card
+                                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Text("Guided + Kernel Telemetry Suite", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+                                        if (BuildConfig.IS_ADMIN) {
+                                            Button(
+                                                enabled = !isRunning,
+                                                onClick = {
+                                                    lifecycleScope.launch {
+                                                        isRunning = true
+                                                        runCatching {
+                                                            val captured = captureFullSuite(isStockMode = true)
+                                                            stockSnapshotJson = captured
+                                                            cachedStockFile.writeText(captured)
+                                                            backupRepo.saveStockBaseline(cloudConfig, captured)
+                                                                .onSuccess { cloudStatus = it }
+                                                            progressText = "Stock Baseline saved locally & published to Firebase!"
+                                                        }.onFailure { e ->
+                                                            progressText = "Stock capture error: ${e.javaClass.simpleName}: ${e.message}"
+                                                        }
+                                                        isRunning = false
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                contentPadding = PaddingValues(vertical = 14.dp)
+                                            ) {
+                                                Icon(Icons.Default.Security, null)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("1. Capture & Publish Stock Baseline (Firebase)")
                                             }
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text("1. Record Stock Kernel Baseline (C → A → D&T → C&S → P&T)")
+                                        }
+
+                                        FilledTonalButton(
+                                            enabled = !isRunning,
+                                            onClick = {
+                                                lifecycleScope.launch {
+                                                    isRunning = true
+                                                    runCatching {
+                                                        val customJson = captureFullSuite(isStockMode = false)
+                                                        customSnapshotJson = customJson
+                                                        val stockJson = stockSnapshotJson
+                                                        if (stockJson != null) {
+                                                            val diffJson = RustBridge.diffSnapshotsJson(stockJson, customJson)
+                                                            diffReport = json.decodeFromString<KernelDiffReportDto>(diffJson)
+                                                            currentTab = 1
+                                                        } else {
+                                                            progressText = "Custom flow recorded! Pull Stock Baseline from Firebase first to compare."
+                                                        }
+                                                    }.onFailure { e ->
+                                                        progressText = "Custom test error: ${e.javaClass.simpleName}: ${e.message}"
+                                                    }
+                                                    isRunning = false
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            contentPadding = PaddingValues(vertical = 14.dp)
+                                        ) {
+                                            Icon(Icons.Default.PlayArrow, null)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Run Custom Ported Kernel Suite & Compare")
+                                        }
                                     }
                                 }
 
-                                FilledTonalButton(
-                                    enabled = !isRunning,
-                                    onClick = {
-                                        lifecycleScope.launch {
-                                            isRunning = true
-                                            runCatching {
-                                                val customJson = captureFullSuite(isStockMode = false)
-                                                customSnapshotJson = customJson
-                                                val stockJson = stockSnapshotJson
-                                                if (stockJson != null) {
-                                                    val diffJson = RustBridge.diffSnapshotsJson(stockJson, customJson)
-                                                    diffReport = json.decodeFromString<KernelDiffReportDto>(diffJson)
-                                                    currentTab = 1
-                                                } else {
-                                                    progressText = "Custom flow recorded! Load or record Stock Baseline first to compare."
-                                                }
-                                            }.onFailure { e ->
-                                                progressText = "Custom test error: ${e.javaClass.simpleName}: ${e.message}"
+                                // 4. Expanded 3x3 Passive Flow Watcher Checklist Card
+                                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column {
+                                                Text("Passive Real-World Flow Watcher", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                                Text("Monitors logcat/HALs while you use Camera, Calls & Speaker", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            isRunning = false
+                                            Text(
+                                                "${passiveState.completedCount}/${passiveState.totalCount}",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
                                         }
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text("Run Custom Ported Kernel Test & Compare")
-                                }
 
-                                Card(modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            "Passive Flow Watcher (${passiveState.completedCount}/${passiveState.totalCount} observed)",
-                                            style = MaterialTheme.typography.titleMedium
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            OutlinedButton(onClick = { passiveWatcher.startWatching(lifecycleScope) }) {
-                                                Text("Start Passive Watch")
+                                        // 3x3 Grid of Observed Hardware Flows
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                                PassiveCheckChip("Cam Preview", passiveState.cameraPreviewSeen, Modifier.weight(1f))
+                                                PassiveCheckChip("Autofocus", passiveState.cameraAfSeen, Modifier.weight(1f))
+                                                PassiveCheckChip("Still Photo", passiveState.cameraPhotoSeen, Modifier.weight(1f))
                                             }
-                                            OutlinedButton(onClick = { passiveWatcher.stopWatching() }) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                                PassiveCheckChip("Video Mux", passiveState.cameraVideoSeen, Modifier.weight(1f))
+                                                PassiveCheckChip("Speaker Out", passiveState.audioSpeakerSeen, Modifier.weight(1f))
+                                                PassiveCheckChip("Earpiece", passiveState.audioEarpieceSeen, Modifier.weight(1f))
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                                PassiveCheckChip("Touch / DRM", passiveState.displayTouchSeen, Modifier.weight(1f))
+                                                PassiveCheckChip("Wi-Fi HAL", passiveState.wifiSeen, Modifier.weight(1f))
+                                                PassiveCheckChip("PMIC/Thermal", passiveState.batteryThermalSeen, Modifier.weight(1f))
+                                            }
+                                        }
+
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                            OutlinedButton(
+                                                onClick = { passiveWatcher.startWatching(lifecycleScope) },
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text("Start Background Watch")
+                                            }
+                                            OutlinedButton(
+                                                onClick = { passiveWatcher.stopWatching() },
+                                                modifier = Modifier.weight(1f)
+                                            ) {
                                                 Text("Stop")
                                             }
                                         }
@@ -279,7 +423,7 @@ class MainActivity : ComponentActivity() {
                                     lifecycleScope.launch {
                                         val s = stockSnapshotJson
                                         if (s == null) {
-                                            cloudStatus = "Record Stock Baseline first before uploading."
+                                            cloudStatus = "Record Stock Baseline on Command Center tab first."
                                         } else {
                                             backupRepo.saveStockBaseline(cloudConfig, s)
                                                 .onSuccess { cloudStatus = it }
@@ -293,7 +437,7 @@ class MainActivity : ComponentActivity() {
                                             .onSuccess {
                                                 stockSnapshotJson = it
                                                 runCatching { cachedStockFile.writeText(it) }
-                                                cloudStatus = "Stock Baseline pulled & saved!"
+                                                cloudStatus = "Stock Baseline pulled from Firebase & cached on device!"
                                             }
                                             .onFailure { cloudStatus = "Pull failed: ${it.message}" }
                                     }
@@ -302,16 +446,16 @@ class MainActivity : ComponentActivity() {
                                     lifecycleScope.launch {
                                         if (BuildConfig.IS_ADMIN) {
                                             val cfgJson = json.encodeToString(cloudConfig)
-                                            cloudStatus = "Tester Cloud Config JSON ready:\n$cfgJson"
+                                            cloudStatus = "Firebase URL pre-baked into Tester APK:\n$cfgJson"
                                         } else {
                                             val c = customSnapshotJson
                                             val r = diffReport
                                             if (c == null || r == null) {
-                                                cloudStatus = "Run Custom Kernel Test first before uploading."
+                                                cloudStatus = "Run Custom Kernel Suite on Command Center tab first."
                                             } else {
                                                 backupRepo.uploadTesterFlow(
                                                     config = cloudConfig,
-                                                    testerId = "X6812User",
+                                                    testerId = "X6812Tester",
                                                     kernelVersion = r.custom_kernel,
                                                     overallTier = r.overall_tier,
                                                     snapshotAndDiffJson = c
@@ -331,4 +475,51 @@ class MainActivity : ComponentActivity() {
 
     private fun readUnameRelease(): String =
         System.getProperty("os.version") ?: "unknown-kernel"
+}
+
+@Composable
+private fun SubsystemStepPill(label: String, icon: ImageVector, isActive: Boolean, isDone: Boolean) {
+    val bg = when {
+        isActive -> MaterialTheme.colorScheme.primary
+        isDone -> Color(0xFF1B5E20)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val fg = when {
+        isActive -> MaterialTheme.colorScheme.onPrimary
+        isDone -> Color.White
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(color = bg, shape = MaterialTheme.shapes.small) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(icon, null, tint = fg, modifier = Modifier.size(14.dp))
+            Text(label, color = fg, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun PassiveCheckChip(label: String, seen: Boolean, modifier: Modifier = Modifier) {
+    Surface(
+        color = if (seen) Color(0xFF1B5E20).copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        shape = MaterialTheme.shapes.small,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = if (seen) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = if (seen) Color(0xFF69F0AE) else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+    }
 }

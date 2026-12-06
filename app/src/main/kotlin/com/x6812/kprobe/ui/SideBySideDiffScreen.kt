@@ -1,14 +1,17 @@
-// app/src/main/kotlin/com/x6812/kprobe/ui/SideBySideDiffScreen.kt
-package com.x6812.kprobe.ui
+﻿package com.x6812.kprobe.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,13 +57,33 @@ data class KernelDiffReportDto(
 @Composable
 fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
     val context = LocalContext.current
+    var filterMode by remember { mutableIntStateOf(0) } // 0 = All, 1 = Regressions (<90%), 2 = Broken (<50%)
 
     if (report == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Run Custom Kernel Flow to compare against Stock Baseline.")
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.CompareArrows, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text("No Comparison Report Yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Ensure a Stock Baseline is loaded (via Test Flows or Firebase Cloud), then run the Custom Ported Kernel suite to view the side-by-side ranking.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
         return
     }
+
+    val allFlows = report.subsystems.flatMap { it.flows }
+    val stockLikeCount = allFlows.count { it.score >= 90f }
+    val brokenCount = allFlows.count { it.score < 50f }
+    val totalDmesgErrors = allFlows.sumOf { it.new_dmesg_errors.size }
 
     LazyColumn(
         modifier = Modifier
@@ -68,20 +91,53 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Overall Kernel Ranking Banner
+        // 1. Hero Readiness Score Dashboard Card
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Overall Kernel Verdict", style = MaterialTheme.typography.titleLarge)
+                        Column {
+                            Text("X6812 Kernel Port Verdict", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text("selene -> X6812 Parity Benchmark", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
                         TierBadge(tier = report.overall_tier, score = report.overall_score)
                     }
-                    Text("Stock Kernel: ${report.stock_kernel}", style = MaterialTheme.typography.bodySmall)
-                    Text("Ported Kernel: ${report.custom_kernel}", style = MaterialTheme.typography.bodySmall)
+
+                    LinearProgressIndicator(
+                        progress = { (report.overall_score / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                        color = tierColor(report.overall_tier)
+                    )
+
+                    // Kernel Release Comparison Pill Box
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), MaterialTheme.shapes.small)
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("STOCK KERNEL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(report.stock_kernel, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("CUSTOM PORTED", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text(report.custom_kernel, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    // 4 Summary Metric Pills
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        SummaryStatBox("Stock-Like", "$stockLikeCount/${allFlows.size}", Color(0xFF2E7D32), Modifier.weight(1f))
+                        SummaryStatBox("Broken", "$brokenCount", if (brokenCount > 0) Color(0xFFC62828) else Color(0xFF2E7D32), Modifier.weight(1f))
+                        SummaryStatBox("dmesg Err", "$totalDmesgErrors", if (totalDmesgErrors > 0) Color(0xFFEF6C00) else Color(0xFF2E7D32), Modifier.weight(1f))
+                        SummaryStatBox("Sysfs Diff", "${report.missing_sysfs_nodes.size}", if (report.missing_sysfs_nodes.isNotEmpty()) Color(0xFFEF6C00) else Color(0xFF2E7D32), Modifier.weight(1f))
+                    }
 
                     FilledTonalButton(
                         onClick = {
@@ -92,81 +148,131 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text("Copy Broken Driver Diff for Agentic AI")
                     }
                 }
             }
         }
 
-        // 2. Subsystem Reports in Strict Order: C -> A -> D&T -> C&S -> P&T
+        // 2. Quick Filter Chips
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = filterMode == 0,
+                    onClick = { filterMode = 0 },
+                    label = { Text("All (${allFlows.size})") }
+                )
+                FilterChip(
+                    selected = filterMode == 1,
+                    onClick = { filterMode = 1 },
+                    label = { Text("Regressions (${allFlows.count { it.score < 90f }})") }
+                )
+                FilterChip(
+                    selected = filterMode == 2,
+                    onClick = { filterMode = 2 },
+                    label = { Text("Broken <50% ($brokenCount)") }
+                )
+            }
+        }
+
+        // 3. Subsystems in Strict Order: C -> A -> D&T -> C&S -> P&T
         items(report.subsystems) { sub ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = formatSubsystemTitle(sub.subsystem),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        TierBadge(tier = sub.tier, score = sub.score)
-                    }
-
-                    HorizontalDivider()
-
-                    sub.flows.forEach { flow ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                    MaterialTheme.shapes.small
-                                )
-                                .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+            val filteredFlows = sub.flows.filter {
+                when (filterMode) {
+                    1 -> it.score < 90f
+                    2 -> it.score < 50f
+                    else -> true
+                }
+            }
+            if (filteredFlows.isNotEmpty()) {
+                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                            Text(
+                                text = formatSubsystemTitle(sub.subsystem),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            TierBadge(tier = sub.tier, score = sub.score)
+                        }
+
+                        LinearProgressIndicator(
+                            progress = { (sub.score / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(5.dp),
+                            color = tierColor(sub.tier)
+                        )
+
+                        filteredFlows.forEach { flow ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f), MaterialTheme.shapes.medium)
+                                    .border(1.dp, tierColor(flow.tier).copy(alpha = 0.4f), MaterialTheme.shapes.medium)
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(flow.flow_id, fontWeight = FontWeight.SemiBold)
-                                TierBadge(tier = flow.tier, score = flow.score)
-                            }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(flow.flow_id, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+                                    TierBadge(tier = flow.tier, score = flow.score)
+                                }
 
-                            // Side-by-Side Metric Row
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    "Stock: ${"%.1f".format(flow.stock_metric)} ${flow.metric_unit}",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text(
-                                    "Custom: ${"%.1f".format(flow.custom_metric)} ${flow.metric_unit}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                                // Side-by-Side Metric Comparison Boxes
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = MaterialTheme.shapes.small,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Column(Modifier.padding(8.dp)) {
+                                            Text("STOCK BASELINE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("${"%.1f".format(flow.stock_metric)} ${flow.metric_unit}", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = MaterialTheme.shapes.small,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Column(Modifier.padding(8.dp)) {
+                                            Text("CUSTOM KERNEL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            Text("${"%.1f".format(flow.custom_metric)} ${flow.metric_unit}", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
 
-                            flow.notes.forEach { note ->
-                                Text(
-                                    "• $note",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
+                                flow.notes.forEach { note ->
+                                    Text(
+                                        "• $note",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                }
 
-                            if (flow.new_dmesg_errors.isNotEmpty()) {
-                                Text(
-                                    text = flow.new_dmesg_errors.take(3).joinToString("\n"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = Color(0xFFFF8A80)
-                                )
+                                if (flow.new_dmesg_errors.isNotEmpty()) {
+                                    Surface(
+                                        color = Color(0xFF1A0909),
+                                        shape = MaterialTheme.shapes.small,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = flow.new_dmesg_errors.take(4).joinToString("\n"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = Color(0xFFFF8A80),
+                                            modifier = Modifier.padding(8.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -174,22 +280,45 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
             }
         }
 
-        // 3. Missing Sysfs Nodes vs Stock
+        // 4. Missing Sysfs Nodes Inspector
         if (report.missing_sysfs_nodes.isNotEmpty()) {
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            "Missing Kernel Sysfs Nodes (${report.missing_sysfs_nodes.size})",
+                            "Missing Kernel Sysfs Nodes vs Stock (${report.missing_sysfs_nodes.size})",
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.error
                         )
-                        report.missing_sysfs_nodes.take(20).forEach { node ->
-                            Text(node, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                report.missing_sysfs_nodes.take(25).forEach { node ->
+                                    Text(node, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SummaryStatBox(label: String, value: String, accent: Color, modifier: Modifier = Modifier) {
+    Surface(
+        color = accent.copy(alpha = 0.18f),
+        shape = MaterialTheme.shapes.small,
+        modifier = modifier
+    ) {
+        Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleSmall)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -208,9 +337,17 @@ fun TierBadge(tier: String, score: Float) {
             text = "$label (${score.toInt()}%)",
             color = Color.White,
             style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }
+}
+
+private fun tierColor(tier: String): Color = when (tier) {
+    "StockLike" -> Color(0xFF4CAF50)
+    "MostlyFunctional" -> Color(0xFF00BCD4)
+    "PartialSupport" -> Color(0xFFFF9800)
+    else -> Color(0xFFF44336)
 }
 
 private fun formatSubsystemTitle(raw: String): String = when (raw) {
