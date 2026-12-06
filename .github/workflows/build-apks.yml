@@ -1,4 +1,4 @@
-# .github/workflows/build-apks.yml
+﻿# .github/workflows/build-apks.yml
 name: Build KProbe Admin & Tester APKs (Cloud)
 
 on:
@@ -52,7 +52,7 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build Admin & Tester APKs
-        run: gradle assembleAdminDebug assembleTesterDebug --no-daemon
+        run: gradle assembleAdminDebug assembleUserDebug --no-daemon
 
       - name: Upload Admin APK (For You)
         uses: actions/upload-artifact@v4
@@ -64,4 +64,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KProbe-Tester-X6812-APK
-          path: app/build/outputs/apk/tester/debug/app-tester-debug.apk
+          path: app/build/outputs/apk/user/debug/app-user-debug.apk

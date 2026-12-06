@@ -1,4 +1,4 @@
-// app/build.gradle.kts
+﻿// app/build.gradle.kts
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -31,7 +31,7 @@ android {
             buildConfigField("String", "DEFAULT_CLOUD_PROVIDER", "\"S3_COMPATIBLE\"")
             resValue("string", "app_name", "KProbe Admin (X6812)")
         }
-        create("tester") {
+        create("user") {
             dimension = "role"
             applicationIdSuffix = ".tester"
             versionNameSuffix = "-tester"
