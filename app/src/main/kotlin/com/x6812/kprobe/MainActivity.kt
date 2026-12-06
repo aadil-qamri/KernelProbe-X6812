@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.x6812.kprobe.core.RootDaemonClient
@@ -88,7 +89,7 @@ class MainActivity : ComponentActivity() {
             var themeMode by remember { mutableStateOf(AppThemeMode.DARK) }
             var currentTab by remember { mutableIntStateOf(0) }
             var progressText by remember { mutableStateOf("Ready to probe hardware subsystems") }
-            var activeStep by remember { mutableIntStateOf(0) } // 0=Idle, 1=C, 2=A, 3=D&T, 4=C&S, 5=P&T, 6=Done
+            var activeStep by remember { mutableIntStateOf(0) }
             var isRunning by remember { mutableStateOf(false) }
             var rootActive by remember { mutableStateOf(false) }
             var touchSample by remember { mutableStateOf<TouchTelemetrySample?>(null) }
@@ -178,7 +179,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Text(themeMode.name)
+                                    Text(themeMode.name, maxLines = 1)
                                 }
                             }
                         )
@@ -189,19 +190,19 @@ class MainActivity : ComponentActivity() {
                                 selected = currentTab == 0,
                                 onClick = { currentTab = 0 },
                                 icon = { Icon(Icons.Default.PlayArrow, null) },
-                                label = { Text("Command Center") }
+                                label = { Text("Command Center", maxLines = 1) }
                             )
                             NavigationBarItem(
                                 selected = currentTab == 1,
                                 onClick = { currentTab = 1 },
                                 icon = { Icon(Icons.Default.CompareArrows, null) },
-                                label = { Text("Side-by-Side") }
+                                label = { Text("Side-by-Side", maxLines = 1) }
                             )
                             NavigationBarItem(
                                 selected = currentTab == 2,
                                 onClick = { currentTab = 2 },
                                 icon = { Icon(Icons.Default.Cloud, null) },
-                                label = { Text(if (BuildConfig.IS_ADMIN) "Firebase & Backup" else "Cloud Sync") }
+                                label = { Text(if (BuildConfig.IS_ADMIN) "Firebase" else "Cloud", maxLines = 1) }
                             )
                         }
                     }
@@ -212,22 +213,33 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .verticalScroll(rememberScrollState())
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 // 1. Hero Kernel Telemetry Banner
                                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(
+                                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
                                                 Icon(Icons.Default.Memory, null, tint = MaterialTheme.colorScheme.primary)
                                                 Column {
                                                     Text("Active Kernel Release", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                    Text(readUnameRelease(), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                                    Text(
+                                                        readUnameRelease(),
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontWeight = FontWeight.Bold,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
                                                 }
                                             }
                                             Surface(
@@ -235,26 +247,29 @@ class MainActivity : ComponentActivity() {
                                                 shape = MaterialTheme.shapes.small
                                             ) {
                                                 Text(
-                                                    text = if (rootActive) "ROOT DAEMON OK" else "API MODE",
+                                                    text = if (rootActive) "ROOT OK" else "API MODE",
                                                     style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
                                                     color = Color.White,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                                 )
                                             }
                                         }
 
                                         HorizontalDivider()
 
-                                        // 5-Subsystem Visual Pipeline Stepper (C -> A -> D&T -> C&S -> P&T)
+                                        // 5-Subsystem Equal-Width Stepper (All 5 fit cleanly on 1080x2460!)
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            SubsystemStepPill("1. Cam", Icons.Default.CameraAlt, activeStep == 1, activeStep > 1)
-                                            SubsystemStepPill("2. Audio", Icons.Default.GraphicEq, activeStep == 2, activeStep > 2)
-                                            SubsystemStepPill("3. D&T", Icons.Default.TouchApp, activeStep == 3, activeStep > 3)
-                                            SubsystemStepPill("4. C&S", Icons.Default.Sensors, activeStep == 4, activeStep > 4)
-                                            SubsystemStepPill("5. P&T", Icons.Default.Bolt, activeStep == 5, activeStep > 5)
+                                            SubsystemStepPill("1.Cam", Icons.Default.CameraAlt, activeStep == 1, activeStep > 1, Modifier.weight(1f))
+                                            SubsystemStepPill("2.Aud", Icons.Default.GraphicEq, activeStep == 2, activeStep > 2, Modifier.weight(1f))
+                                            SubsystemStepPill("3.D&T", Icons.Default.TouchApp, activeStep == 3, activeStep > 3, Modifier.weight(1f))
+                                            SubsystemStepPill("4.C&S", Icons.Default.Sensors, activeStep == 4, activeStep > 4, Modifier.weight(1f))
+                                            SubsystemStepPill("5.P&T", Icons.Default.Bolt, activeStep == 5, activeStep > 5, Modifier.weight(1f))
                                         }
 
                                         if (isRunning) {
@@ -281,7 +296,8 @@ class MainActivity : ComponentActivity() {
                                                 text = if (stockSnapshotJson != null) "LOADED & READY" else "NOT LOADED",
                                                 fontWeight = FontWeight.Bold,
                                                 color = if (stockSnapshotJson != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
-                                                style = MaterialTheme.typography.labelMedium
+                                                style = MaterialTheme.typography.labelMedium,
+                                                maxLines = 1
                                             )
                                         }
                                     }
@@ -292,7 +308,7 @@ class MainActivity : ComponentActivity() {
 
                                 // 3. Execution Controls Card
                                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Text("Guided + Kernel Telemetry Suite", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
                                         if (BuildConfig.IS_ADMIN) {
@@ -315,11 +331,11 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 },
                                                 modifier = Modifier.fillMaxWidth(),
-                                                contentPadding = PaddingValues(vertical = 14.dp)
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
                                             ) {
-                                                Icon(Icons.Default.Security, null)
+                                                Icon(Icons.Default.Security, null, modifier = Modifier.size(18.dp))
                                                 Spacer(Modifier.width(8.dp))
-                                                Text("1. Capture & Publish Stock Baseline (Firebase)")
+                                                Text("1. Capture & Publish Stock Baseline", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
 
@@ -346,24 +362,24 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             },
                                             modifier = Modifier.fillMaxWidth(),
-                                            contentPadding = PaddingValues(vertical = 14.dp)
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
                                         ) {
-                                            Icon(Icons.Default.PlayArrow, null)
+                                            Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(8.dp))
-                                            Text("Run Custom Ported Kernel Suite & Compare")
+                                            Text("Run Custom Ported Kernel & Compare", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
 
-                                // 4. Expanded 3x3 Passive Flow Watcher Checklist Card
+                                // 4. Passive Flow Watcher Checklist Card (2-Column Grid for 1080x2460)
                                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Column {
+                                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                                 Text("Passive Real-World Flow Watcher", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                                 Text("Monitors logcat/HALs while you use Camera, Calls & Speaker", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
@@ -376,22 +392,23 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
 
-                                        // 3x3 Grid of Observed Hardware Flows
+                                        // Clean 2-Column Grid so labels never clip
                                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                                PassiveCheckChip("Cam Preview", passiveState.cameraPreviewSeen, Modifier.weight(1f))
-                                                PassiveCheckChip("Autofocus", passiveState.cameraAfSeen, Modifier.weight(1f))
+                                                PassiveCheckChip("Camera Preview", passiveState.cameraPreviewSeen, Modifier.weight(1f))
+                                                PassiveCheckChip("Autofocus Lock", passiveState.cameraAfSeen, Modifier.weight(1f))
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                                 PassiveCheckChip("Still Photo", passiveState.cameraPhotoSeen, Modifier.weight(1f))
+                                                PassiveCheckChip("Video Recording", passiveState.cameraVideoSeen, Modifier.weight(1f))
                                             }
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                                PassiveCheckChip("Video Mux", passiveState.cameraVideoSeen, Modifier.weight(1f))
-                                                PassiveCheckChip("Speaker Out", passiveState.audioSpeakerSeen, Modifier.weight(1f))
-                                                PassiveCheckChip("Earpiece", passiveState.audioEarpieceSeen, Modifier.weight(1f))
+                                                PassiveCheckChip("Speaker Output", passiveState.audioSpeakerSeen, Modifier.weight(1f))
+                                                PassiveCheckChip("Earpiece Call", passiveState.audioEarpieceSeen, Modifier.weight(1f))
                                             }
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                                PassiveCheckChip("Touch / DRM", passiveState.displayTouchSeen, Modifier.weight(1f))
-                                                PassiveCheckChip("Wi-Fi HAL", passiveState.wifiSeen, Modifier.weight(1f))
-                                                PassiveCheckChip("PMIC/Thermal", passiveState.batteryThermalSeen, Modifier.weight(1f))
+                                                PassiveCheckChip("Touch & Display", passiveState.displayTouchSeen, Modifier.weight(1f))
+                                                PassiveCheckChip("Wi-Fi & PMIC", passiveState.wifiSeen || passiveState.batteryThermalSeen, Modifier.weight(1f))
                                             }
                                         }
 
@@ -400,13 +417,13 @@ class MainActivity : ComponentActivity() {
                                                 onClick = { passiveWatcher.startWatching(lifecycleScope) },
                                                 modifier = Modifier.weight(1f)
                                             ) {
-                                                Text("Start Background Watch")
+                                                Text("Start Watch", maxLines = 1)
                                             }
                                             OutlinedButton(
                                                 onClick = { passiveWatcher.stopWatching() },
                                                 modifier = Modifier.weight(1f)
                                             ) {
-                                                Text("Stop")
+                                                Text("Stop Watch", maxLines = 1)
                                             }
                                         }
                                     }
@@ -478,7 +495,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun SubsystemStepPill(label: String, icon: ImageVector, isActive: Boolean, isDone: Boolean) {
+private fun SubsystemStepPill(label: String, icon: ImageVector, isActive: Boolean, isDone: Boolean, modifier: Modifier = Modifier) {
     val bg = when {
         isActive -> MaterialTheme.colorScheme.primary
         isDone -> Color(0xFF1B5E20)
@@ -489,14 +506,14 @@ private fun SubsystemStepPill(label: String, icon: ImageVector, isActive: Boolea
         isDone -> Color.White
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Surface(color = bg, shape = MaterialTheme.shapes.small) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+    Surface(color = bg, shape = MaterialTheme.shapes.small, modifier = modifier) {
+        Column(
+            modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Icon(icon, null, tint = fg, modifier = Modifier.size(14.dp))
-            Text(label, color = fg, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp))
+            Text(label, color = fg, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
@@ -509,17 +526,17 @@ private fun PassiveCheckChip(label: String, seen: Boolean, modifier: Modifier = 
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = if (seen) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                 contentDescription = null,
                 tint = if (seen) Color(0xFF69F0AE) else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier.size(15.dp)
             )
-            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

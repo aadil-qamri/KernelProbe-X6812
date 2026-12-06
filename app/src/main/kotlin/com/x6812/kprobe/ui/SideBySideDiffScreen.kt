@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.Serializable
 
@@ -57,7 +58,7 @@ data class KernelDiffReportDto(
 @Composable
 fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
     val context = LocalContext.current
-    var filterMode by remember { mutableIntStateOf(0) } // 0 = All, 1 = Regressions (<90%), 2 = Broken (<50%)
+    var filterMode by remember { mutableIntStateOf(0) }
 
     if (report == null) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -70,7 +71,7 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
                     Icon(Icons.Default.CompareArrows, null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
                     Text("No Comparison Report Yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
-                        "Ensure a Stock Baseline is loaded (via Test Flows or Firebase Cloud), then run the Custom Ported Kernel suite to view the side-by-side ranking.",
+                        "Ensure a Stock Baseline is loaded, then run the Custom Ported Kernel suite to view the side-by-side ranking.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -88,10 +89,10 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Hero Readiness Score Dashboard Card
+        // 1. Hero Readiness Verdict Card (Responsive for 1080x2460)
         item {
             ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -100,9 +101,20 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text("X6812 Kernel Port Verdict", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text("selene -> X6812 Parity Benchmark", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                "X6812 Kernel Verdict",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "selene -> X6812 Parity Benchmark",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
                         }
                         TierBadge(tier = report.overall_tier, score = report.overall_score)
                     }
@@ -113,30 +125,48 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
                         color = tierColor(report.overall_tier)
                     )
 
-                    // Kernel Release Comparison Pill Box
+                    // Stock vs Custom Kernel Box
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), MaterialTheme.shapes.small)
                             .padding(10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("STOCK KERNEL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(report.stock_kernel, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                report.stock_kernel,
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Column(Modifier.weight(1f)) {
                             Text("CUSTOM PORTED", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            Text(report.custom_kernel, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                report.custom_kernel,
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
 
-                    // 4 Summary Metric Pills
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        SummaryStatBox("Stock-Like", "$stockLikeCount/${allFlows.size}", Color(0xFF2E7D32), Modifier.weight(1f))
-                        SummaryStatBox("Broken", "$brokenCount", if (brokenCount > 0) Color(0xFFC62828) else Color(0xFF2E7D32), Modifier.weight(1f))
-                        SummaryStatBox("dmesg Err", "$totalDmesgErrors", if (totalDmesgErrors > 0) Color(0xFFEF6C00) else Color(0xFF2E7D32), Modifier.weight(1f))
-                        SummaryStatBox("Sysfs Diff", "${report.missing_sysfs_nodes.size}", if (report.missing_sysfs_nodes.isNotEmpty()) Color(0xFFEF6C00) else Color(0xFF2E7D32), Modifier.weight(1f))
+                    // 2x2 Summary Stat Grid (Never wraps labels!)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            SummaryStatBox("Stock-Like Flows", "$stockLikeCount / ${allFlows.size}", Color(0xFF2E7D32), Modifier.weight(1f))
+                            SummaryStatBox("Broken Flows (<50%)", "$brokenCount", if (brokenCount > 0) Color(0xFFC62828) else Color(0xFF2E7D32), Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            SummaryStatBox("New dmesg Errors", "$totalDmesgErrors", if (totalDmesgErrors > 0) Color(0xFFEF6C00) else Color(0xFF2E7D32), Modifier.weight(1f))
+                            SummaryStatBox("Missing Sysfs Nodes", "${report.missing_sysfs_nodes.size}", if (report.missing_sysfs_nodes.isNotEmpty()) Color(0xFFEF6C00) else Color(0xFF2E7D32), Modifier.weight(1f))
+                        }
                     }
 
                     FilledTonalButton(
@@ -150,34 +180,37 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
                     ) {
                         Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Copy Broken Driver Diff for Agentic AI")
+                        Text("Copy Broken Driver Diff for Agentic AI", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
 
-        // 2. Quick Filter Chips
+        // 2. Single-Line Equal-Width Filter Chips
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 FilterChip(
                     selected = filterMode == 0,
                     onClick = { filterMode = 0 },
-                    label = { Text("All (${allFlows.size})") }
+                    label = { Text("All (${allFlows.size})", maxLines = 1) },
+                    modifier = Modifier.weight(1f)
                 )
                 FilterChip(
                     selected = filterMode == 1,
                     onClick = { filterMode = 1 },
-                    label = { Text("Regressions (${allFlows.count { it.score < 90f }})") }
+                    label = { Text("Issues (${allFlows.count { it.score < 90f }})", maxLines = 1) },
+                    modifier = Modifier.weight(1f)
                 )
                 FilterChip(
                     selected = filterMode == 2,
                     onClick = { filterMode = 2 },
-                    label = { Text("Broken <50% ($brokenCount)") }
+                    label = { Text("Broken ($brokenCount)", maxLines = 1) },
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        // 3. Subsystems in Strict Order: C -> A -> D&T -> C&S -> P&T
+        // 3. Subsystem Cards in Strict Order: C -> A -> D&T -> C&S -> P&T
         items(report.subsystems) { sub ->
             val filteredFlows = sub.flows.filter {
                 when (filterMode) {
@@ -188,7 +221,7 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
             }
             if (filteredFlows.isNotEmpty()) {
                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -196,8 +229,11 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
                         ) {
                             Text(
                                 text = formatSubsystemTitle(sub.subsystem),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
                             )
                             TierBadge(tier = sub.tier, score = sub.score)
                         }
@@ -214,7 +250,7 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
                                     .fillMaxWidth()
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f), MaterialTheme.shapes.medium)
                                     .border(1.dp, tierColor(flow.tier).copy(alpha = 0.4f), MaterialTheme.shapes.medium)
-                                    .padding(12.dp),
+                                    .padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Row(
@@ -222,11 +258,18 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(flow.flow_id, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = flow.flow_id,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                                    )
                                     TierBadge(tier = flow.tier, score = flow.score)
                                 }
 
-                                // Side-by-Side Metric Comparison Boxes
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     Surface(
                                         color = MaterialTheme.colorScheme.surface,
@@ -235,7 +278,7 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
                                     ) {
                                         Column(Modifier.padding(8.dp)) {
                                             Text("STOCK BASELINE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text("${"%.1f".format(flow.stock_metric)} ${flow.metric_unit}", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                                            Text("${"%.1f".format(flow.stock_metric)} ${flow.metric_unit}", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                     Surface(
@@ -245,7 +288,7 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
                                     ) {
                                         Column(Modifier.padding(8.dp)) {
                                             Text("CUSTOM KERNEL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                            Text("${"%.1f".format(flow.custom_metric)} ${flow.metric_unit}", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                                            Text("${"%.1f".format(flow.custom_metric)} ${flow.metric_unit}", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                 }
@@ -253,7 +296,7 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
                                 flow.notes.forEach { note ->
                                     Text(
                                         "• $note",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.tertiary
                                     )
                                 }
@@ -286,8 +329,8 @@ fun SideBySideDiffScreen(report: KernelDiffReportDto?) {
                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            "Missing Kernel Sysfs Nodes vs Stock (${report.missing_sysfs_nodes.size})",
-                            style = MaterialTheme.typography.titleMedium,
+                            "Missing Sysfs Nodes (${report.missing_sysfs_nodes.size})",
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -316,9 +359,13 @@ private fun SummaryStatBox(label: String, value: String, accent: Color, modifier
         shape = MaterialTheme.shapes.small,
         modifier = modifier
     ) {
-        Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleSmall)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(value, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
     }
 }
@@ -329,16 +376,18 @@ fun TierBadge(tier: String, score: Float) {
         "StockLike" -> "Stock Like" to Color(0xFF1B5E20)
         "MostlyFunctional" -> "Mostly Functional" to Color(0xFF006064)
         "PartialSupport" -> "Partial Support" to Color(0xFFE65100)
-        else -> "Broken Functionality" to Color(0xFFB71C1C)
+        else -> "Broken" to Color(0xFFB71C1C)
     }
 
     Surface(color = bgColor, shape = MaterialTheme.shapes.small) {
         Text(
             text = "$label (${score.toInt()}%)",
             color = Color.White,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
         )
     }
 }

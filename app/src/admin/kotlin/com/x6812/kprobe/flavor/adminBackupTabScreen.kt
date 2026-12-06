@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.x6812.kprobe.data.BackupProviderType
 import com.x6812.kprobe.data.BackupRepository
@@ -46,15 +47,15 @@ fun FlavorBackupScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Header Banner
         ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Default.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("Admin Backup & Firebase Cloud Hub", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Admin Backup & Firebase Hub", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
                 Text(
                     "Manage where your golden X6812 Stock Baseline is stored and inspect incoming Tester custom kernel reports.",
@@ -64,22 +65,24 @@ fun FlavorBackupScreen(
             }
         }
 
-        // 1. Storage Engine Switcher (Firebase vs Local .zst)
+        // 1. Equal-Width Storage Engine Switcher (Never squishes Local .zst chip!)
         ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Select Active Backup Engine", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Select Active Backup Engine", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     FilterChip(
                         selected = config.activeProvider == BackupProviderType.FIREBASE,
                         onClick = { onConfigChange(config.copy(activeProvider = BackupProviderType.FIREBASE)) },
-                        leadingIcon = { Icon(Icons.Default.Cloud, null) },
-                        label = { Text("Firebase Cloud (project-rc100)") }
+                        leadingIcon = { Icon(Icons.Default.Cloud, null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Firebase Cloud", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.weight(1f)
                     )
                     FilterChip(
                         selected = config.activeProvider == BackupProviderType.LOCAL_STORAGE,
                         onClick = { onConfigChange(config.copy(activeProvider = BackupProviderType.LOCAL_STORAGE)) },
-                        leadingIcon = { Icon(Icons.Default.Folder, null) },
-                        label = { Text("Local (.zst)") }
+                        leadingIcon = { Icon(Icons.Default.Folder, null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Local (.zst)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -89,8 +92,8 @@ fun FlavorBackupScreen(
         when (config.activeProvider) {
             BackupProviderType.FIREBASE -> {
                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Firebase Realtime Database Configuration", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Firebase Realtime Database Config", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         OutlinedTextField(
                             value = config.firebaseDatabaseUrl,
                             onValueChange = { onConfigChange(config.copy(firebaseDatabaseUrl = it)) },
@@ -98,26 +101,24 @@ fun FlavorBackupScreen(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(
-                                value = config.firebaseStockNode,
-                                onValueChange = { onConfigChange(config.copy(firebaseStockNode = it)) },
-                                label = { Text("Stock Flow Path") },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true
-                            )
-                            OutlinedTextField(
-                                value = config.firebaseTesterNode,
-                                onValueChange = { onConfigChange(config.copy(firebaseTesterNode = it)) },
-                                label = { Text("Tester Flows Path") },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true
-                            )
-                        }
+                        OutlinedTextField(
+                            value = config.firebaseStockNode,
+                            onValueChange = { onConfigChange(config.copy(firebaseStockNode = it)) },
+                            label = { Text("Stock Baseline Node Path") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = config.firebaseTesterNode,
+                            onValueChange = { onConfigChange(config.copy(firebaseTesterNode = it)) },
+                            label = { Text("Tester Submissions Node Path") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
                         OutlinedTextField(
                             value = config.firebaseAuthToken,
                             onValueChange = { onConfigChange(config.copy(firebaseAuthToken = it)) },
-                            label = { Text("Database Secret / Auth Token (Leave blank for test mode)") },
+                            label = { Text("Database Secret / Auth Token (Optional)") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
@@ -127,8 +128,8 @@ fun FlavorBackupScreen(
 
             BackupProviderType.LOCAL_STORAGE -> {
                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Local Zstandard Archive (.kprobe.zst)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Local Zstandard Archive (.kprobe.zst)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
                             "/sdcard/Download/KernelProbe/stock_${config.deviceCodename}.kprobe.zst",
                             fontFamily = FontFamily.Monospace,
@@ -141,24 +142,24 @@ fun FlavorBackupScreen(
         }
 
         // 3. Primary Stock Baseline Cloud Actions
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
                 onClick = onUploadStockBaseline,
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(vertical = 14.dp)
+                contentPadding = PaddingValues(vertical = 12.dp, horizontal = 10.dp)
             ) {
-                Icon(Icons.Default.CloudUpload, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Publish Stock Flow")
+                Icon(Icons.Default.CloudUpload, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Publish Stock", maxLines = 1)
             }
             OutlinedButton(
                 onClick = onPullStockBaseline,
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(vertical = 14.dp)
+                contentPadding = PaddingValues(vertical = 12.dp, horizontal = 10.dp)
             ) {
-                Icon(Icons.Default.CloudDownload, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Pull Stock Flow")
+                Icon(Icons.Default.CloudDownload, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Pull Stock", maxLines = 1)
             }
         }
 
@@ -171,23 +172,29 @@ fun FlavorBackupScreen(
                 Text(
                     text = statusMessage,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(14.dp)
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(12.dp)
                 )
             }
         }
 
-        // 4. Live Tester Submissions Inbox (Reads /kprobe/X6812/tester_flows from project-rc100)
+        // 4. Live Tester Submissions Inbox
         ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text("Tester Custom Kernel Submissions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Live feed from /${config.firebaseTesterNode}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Tester Kernel Submissions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Live feed from /${config.firebaseTesterNode}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     FilledTonalIconButton(
                         onClick = {
@@ -220,9 +227,9 @@ fun FlavorBackupScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(item.id, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                                Text("Kernel: ${item.kernel}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(item.id, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Kernel: ${item.kernel}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     SimpleDateFormat("MMM dd, HH:mm:ss", Locale.US).format(Date(item.timestamp)),
                                     style = MaterialTheme.typography.labelSmall,
