@@ -1,5 +1,4 @@
-// app/src/main/kotlin/com/x6812/kprobe/MainActivity.kt
-package com.x6812.kprobe
+﻿package com.x6812.kprobe
 
 import android.Manifest
 import android.os.Bundle
@@ -50,7 +49,11 @@ data class KernelSnapshotDto(
 
 class MainActivity : ComponentActivity() {
 
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = false }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = false
+        encodeDefaults = true
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +69,7 @@ class MainActivity : ComponentActivity() {
             1001
         )
 
+        val cachedStockFile = File(filesDir, "cached_stock_baseline.json")
         val rootDaemon = RootDaemonClient(this)
         val hybridExecutor = HybridFlowExecutor(rootDaemon)
         val cameraRunner = CameraFlowRunner(this, hybridExecutor)
@@ -80,9 +84,14 @@ class MainActivity : ComponentActivity() {
             var themeMode by remember { mutableStateOf(AppThemeMode.DARK) }
             var currentTab by remember { mutableIntStateOf(0) }
             var progressText by remember { mutableStateOf("Ready on kernel: ${readUnameRelease()}") }
+            var isRunning by remember { mutableStateOf(false) }
             var touchSample by remember { mutableStateOf<TouchTelemetrySample?>(null) }
 
-            var stockSnapshotJson by remember { mutableStateOf<String?>(null) }
+            var stockSnapshotJson by remember {
+                mutableStateOf(
+                    if (cachedStockFile.exists()) runCatching { cachedStockFile.readText() }.getOrNull() else null
+                )
+            }
             var customSnapshotJson by remember { mutableStateOf<String?>(null) }
             var diffReport by remember { mutableStateOf<KernelDiffReportDto?>(null) }
 
@@ -90,11 +99,11 @@ class MainActivity : ComponentActivity() {
             var cloudStatus by remember { mutableStateOf("") }
             val passiveState by passiveWatcher.state.collectAsState()
 
-            // In Tester flavor, auto-fetch Stock Baseline from Cloud on launch
             LaunchedEffect(Unit) {
-                if (!BuildConfig.IS_ADMIN) {
+                if (!BuildConfig.IS_ADMIN && stockSnapshotJson == null) {
                     backupRepo.fetchStockBaselineJson(cloudConfig).onSuccess {
                         stockSnapshotJson = it
+                        runCatching { cachedStockFile.writeText(it) }
                         cloudStatus = "Loaded Official X6812 Stock Baseline from Cloud."
                     }
                 }
@@ -108,7 +117,7 @@ class MainActivity : ComponentActivity() {
                 connRunner.runAllConnectivitySensorFlows { progressText = it }.forEach { allFlows[it.flow_id] = it }
                 powerRunner.runAllPowerThermalFlows { progressText = it }.forEach { allFlows[it.flow_id] = it }
 
-                progressText = "Scanning /sys & /proc hardware tree via Rust Root Daemon..."
+                progressText = "Scanning /sys & /proc hardware tree..."
                 val sysfsMap = runCatching {
                     json.decodeFromString<Map<String, String>>(rootDaemon.scanSysfsJson())
                 }.getOrDefault(emptyMap())
@@ -184,7 +193,7 @@ class MainActivity : ComponentActivity() {
                                         Text("Active Kernel: ${readUnameRelease()}", style = MaterialTheme.typography.titleMedium)
                                         Text(progressText, color = MaterialTheme.colorScheme.primary)
                                         Text(
-                                            "Stock Baseline Loaded: ${if (stockSnapshotJson != null) "YES" else "NO"}",
+                                            "Stock Baseline Loaded: ${if (stockSnapshotJson != null) "YES (Ready to Compare)" else "NO (Record or Pull Stock First)"}",
                                             style = MaterialTheme.typography.bodySmall
                                         )
                                     }
@@ -192,12 +201,21 @@ class MainActivity : ComponentActivity() {
 
                                 TouchSamplerCard(onSampleCaptured = { touchSample = it })
 
-                                // Admin-only Stock Baseline Recording Button
                                 if (BuildConfig.IS_ADMIN) {
                                     Button(
+                                        enabled = !isRunning,
                                         onClick = {
                                             lifecycleScope.launch {
-                                                stockSnapshotJson = captureFullSuite(isStockMode = true)
+                                                isRunning = true
+                                                runCatching {
+                                                    val captured = captureFullSuite(isStockMode = true)
+                                                    stockSnapshotJson = captured
+                                                    cachedStockFile.writeText(captured)
+                                                    progressText = "Stock Baseline recorded & saved to device cache!"
+                                                }.onFailure { e ->
+                                                    progressText = "Stock capture error: ${e.javaClass.simpleName}: ${e.message}"
+                                                }
+                                                isRunning = false
                                             }
                                         },
                                         modifier = Modifier.fillMaxWidth()
@@ -206,20 +224,26 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
-                                // Custom Kernel Test Run + Immediate Rust Side-by-Side Diff
                                 FilledTonalButton(
+                                    enabled = !isRunning,
                                     onClick = {
                                         lifecycleScope.launch {
-                                            val customJson = captureFullSuite(isStockMode = false)
-                                            customSnapshotJson = customJson
-                                            val stockJson = stockSnapshotJson
-                                            if (stockJson != null) {
-                                                val diffJson = RustBridge.diffSnapshotsJson(stockJson, customJson)
-                                                diffReport = json.decodeFromString<KernelDiffReportDto>(diffJson)
-                                                currentTab = 1 // Jump straight to Side-by-Side Comparison
-                                            } else {
-                                                progressText = "Sync or record Stock Baseline first to compare!"
+                                            isRunning = true
+                                            runCatching {
+                                                val customJson = captureFullSuite(isStockMode = false)
+                                                customSnapshotJson = customJson
+                                                val stockJson = stockSnapshotJson
+                                                if (stockJson != null) {
+                                                    val diffJson = RustBridge.diffSnapshotsJson(stockJson, customJson)
+                                                    diffReport = json.decodeFromString<KernelDiffReportDto>(diffJson)
+                                                    currentTab = 1
+                                                } else {
+                                                    progressText = "Custom flow recorded! Load or record Stock Baseline first to compare."
+                                                }
+                                            }.onFailure { e ->
+                                                progressText = "Custom test error: ${e.javaClass.simpleName}: ${e.message}"
                                             }
+                                            isRunning = false
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth()
@@ -227,7 +251,6 @@ class MainActivity : ComponentActivity() {
                                     Text("Run Custom Ported Kernel Test & Compare")
                                 }
 
-                                // Passive Background Watcher Card
                                 Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text(
@@ -269,7 +292,8 @@ class MainActivity : ComponentActivity() {
                                         backupRepo.fetchStockBaselineJson(cloudConfig)
                                             .onSuccess {
                                                 stockSnapshotJson = it
-                                                cloudStatus = "Stock Baseline pulled & ready for comparison!"
+                                                runCatching { cachedStockFile.writeText(it) }
+                                                cloudStatus = "Stock Baseline pulled & saved!"
                                             }
                                             .onFailure { cloudStatus = "Pull failed: ${it.message}" }
                                     }
@@ -287,7 +311,7 @@ class MainActivity : ComponentActivity() {
                                             } else {
                                                 backupRepo.uploadTesterFlow(
                                                     config = cloudConfig,
-                                                    testerId = android.os.Build.SERIAL.takeLast(6),
+                                                    testerId = "X6812User",
                                                     kernelVersion = r.custom_kernel,
                                                     overallTier = r.overall_tier,
                                                     snapshotAndDiffJson = c
