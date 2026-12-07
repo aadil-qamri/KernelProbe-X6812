@@ -1,5 +1,4 @@
-﻿// app/src/main/kotlin/com/x6812/kprobe/flows/HybridFlowExecutor.kt
-package com.x6812.kprobe.flows
+﻿package com.x6812.kprobe.flows
 
 import com.x6812.kprobe.core.RootDaemonClient
 import kotlinx.coroutines.Dispatchers
@@ -8,6 +7,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Serializable
 data class DmesgEventDto(
@@ -26,7 +28,7 @@ data class DaemonWindowResultDto(
 @Serializable
 data class FlowSignatureDto(
     val flow_id: String,
-    val subsystem: String, // "Camera", "Audio", "DisplayTouch", "ConnectivitySensors", "PowerThermal"
+    val subsystem: String,
     val api_passed: Boolean,
     val primary_metric: Double,
     val metric_unit: String,
@@ -51,14 +53,14 @@ class HybridFlowExecutor(private val rootDaemon: RootDaemonClient) {
     suspend fun executeFlow(
         flowId: String,
         subsystem: String,
-        halProcessName: String, // e.g., "cameraserver" or "audioserver"
+        halProcessName: String,
         guidedBlock: suspend () -> GuidedProbeOutcome
     ): FlowSignatureDto = withContext(Dispatchers.IO) {
         rootDaemon.ensureDaemonRunning()
 
-        // 1. Snapshot HAL PID before test & clear logcat buffer for clean window
+        // 1. Snapshot HAL PID before test & record exact window start timestamp for logcat -T
         val pidBefore = getProcessPid(halProcessName)
-        runRootShell("logcat -c")
+        val windowStartTs = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
 
         // 2. Open Rust Root Daemon /dev/kmsg capture window
         rootDaemon.startTestWindow(flowId)
@@ -79,10 +81,13 @@ class HybridFlowExecutor(private val rootDaemon: RootDaemonClient) {
             json.decodeFromString<DaemonWindowResultDto>(windowJson)
         }.getOrDefault(DaemonWindowResultDto())
 
-        // 5. Check if HAL crashed/restarted (PID changed or disappeared) & count HAL logcat errors
+        // 5. Only mark HAL crashed if a running PID actually died/changed OR logcat crash buffer fired during this window
         val pidAfter = getProcessPid(halProcessName)
-        val halCrashed = (pidBefore != null && pidBefore != pidAfter) || pidAfter == null
-        val halErrorCount = countHalLogcatErrors(halProcessName)
+        val pidRespawned = pidBefore != null && pidBefore != pidAfter
+        val crashBufferHit = hasFatalCrashSince(windowStartTs, halProcessName)
+        val halCrashed = pidRespawned || crashBufferHit
+
+        val halErrorCount = countHalLogcatErrorsSince(windowStartTs, halProcessName)
 
         FlowSignatureDto(
             flow_id = flowId,
@@ -102,14 +107,18 @@ class HybridFlowExecutor(private val rootDaemon: RootDaemonClient) {
         return runRootShell("pidof $processName").firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
     }
 
-    private fun countHalLogcatErrors(halTagHint: String): Int {
-        val lines = runRootShell("logcat -d -b main,system,crash *:E")
+    private fun hasFatalCrashSince(sinceTs: String, halTagHint: String): Boolean {
+        val crashLines = runRootShell("logcat -d -b crash -t \"$sinceTs\"")
+        return crashLines.any { line ->
+            (line.contains("Fatal signal", ignoreCase = true) || line.contains("Process ", ignoreCase = true)) &&
+                line.contains(halTagHint, ignoreCase = true)
+        }
+    }
+
+    private fun countHalLogcatErrorsSince(sinceTs: String, halTagHint: String): Int {
+        val lines = runRootShell("logcat -d -b main,system -t \"$sinceTs\" *:E")
         return lines.count { line ->
-            line.contains(halTagHint, ignoreCase = true) ||
-                line.contains("mtkcam", ignoreCase = true) ||
-                line.contains("CameraHal", ignoreCase = true) ||
-                line.contains("AudioALSA", ignoreCase = true) ||
-                line.contains("audio_hw", ignoreCase = true)
+            line.contains(halTagHint, ignoreCase = true)
         }
     }
 
